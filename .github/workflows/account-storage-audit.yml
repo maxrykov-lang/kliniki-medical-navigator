@@ -1,0 +1,31 @@
+name: Read-only account storage audit
+on:
+  push:
+    branches: [maintenance/account-storage-audit-20261206]
+    paths: [.github/workflows/account-storage-audit.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Inventory
+        run: |
+          python - <<'PY'
+          import json,subprocess,os
+          base='repos/'+os.environ['GITHUB_REPOSITORY']+'/actions/'
+          for endpoint,key in [('artifacts','artifacts'),('caches','actions_caches')]:
+              rows=[]; page=1
+              while True:
+                  d=json.loads(subprocess.check_output(['gh','api',base+endpoint+'?per_page=100&page='+str(page)]))
+                  rows.extend(d[key])
+                  if len(d[key])<100: break
+                  page+=1
+              assert len({r['id'] for r in rows})==len(rows)==d['total_count']
+              for r in rows: print('ITEM',endpoint,json.dumps(r))
+              print('SUMMARY',endpoint,len(rows),sum(r['size_in_bytes'] for r in rows),sum(r['size_in_bytes'] for r in rows if not r.get('expired',False)))
+          print('INVENTORY_PASS')
+          PY
